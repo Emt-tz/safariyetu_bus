@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="sw" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frester Bus | Mfumo wa Tiketi</title>
+    <meta name="description" content="Frester Bus - Kata tiketi za basi mtandaoni kwa usalama na uhakika. Safari kati ya Dar es Salaam, Dodoma, Singida, Iringa na mikoa mingine ya Tanzania.">
+    <meta name="theme-color" content="#AE0E0E">
+
+    <link rel="canonical" href="https://www.fresterbus.co.tz/">
+
+    <!-- Social sharing (Open Graph) -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Frester Bus | Mfumo wa Tiketi">
+    <meta property="og:description" content="Kata tiketi za basi mtandaoni kwa usalama na uhakika. Safari za uhakika kufika kwa wakati.">
+    <meta property="og:url" content="https://www.fresterbus.co.tz/">
+    <meta property="og:locale" content="sw_TZ">
+
+    <!-- Brand favicon (Frester) -->
+    <link rel="icon" type="image/svg+xml" href="assets/frester-favicon.svg">
+
+    <!-- Enable motion only when JS runs (content stays visible otherwise). Runs before paint to avoid flash. -->
+    <script>document.documentElement.classList.add('js-anim');</script>
+
+    <!-- Booking is powered by the SafariPlus v2 REST API (see booking.js) — the deprecated
+         v1 widget (and its shadow-DOM theming workarounds) has been fully removed. -->
+
+    <!-- Compiled Tailwind (production build — see tailwind.config.js / tailwind.src.css).
+         Rebuild after markup changes: npx tailwindcss@3 -c tailwind.config.js -i tailwind.src.css -o styles.css --minify -->
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- Lucide Icons (self-hosted, renders inline SVG) -->
+    <script src="lucide.min.js" defer></script>
+
+    <!-- Fonts (self-hosted latin subset — see fonts.css / fonts/) -->
+    <link rel="stylesheet" href="fonts.css">
+
+    <style>
+        body { background-color: #f4f6f9; -webkit-font-smoothing: antialiased; }
+
+        html { scroll-padding-top: 96px; }
+
+        /* Focus state — consistent, visible, brand-gold ring on every interactive element */
+        *:focus-visible { outline: 3px solid #FFCC00; outline-offset: 2px; border-radius: 8px; }
+
+        /* Typography refinement: even heading line-lengths, fewer prose orphans */
+        h1, h2, h3 { text-wrap: balance; }
+        main p { text-wrap: pretty; }
+
+        /* ============================ MOTION SYSTEM ============================ */
+        :root { --ease-quint: cubic-bezier(0.22, 1, 0.36, 1); }
+
+        /* Reveal — hidden→shown, ONLY when JS is present so content never ships
+           blank if scripts fail (progressive enhancement). Delay set per-child in JS. */
+        html.js-anim [data-reveal] > * {
+            opacity: 0;
+            transform: translateY(18px);
+            transition: opacity .6s var(--ease-quint), transform .6s var(--ease-quint);
+            will-change: opacity, transform;
+        }
+        html.js-anim [data-reveal].in > * { opacity: 1; transform: none; will-change: auto; }
+
+        /* Sticky nav firms up once the page is scrolled */
+        #site-header { transition: background-color .3s var(--ease-quint), box-shadow .3s var(--ease-quint); }
+        #site-header.scrolled { background-color: rgba(174, 14, 14, 0.95); box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55); }
+
+        /* Signature — the route bus steps forward ("departs") on card hover */
+        .route-bus { transition: transform .45s var(--ease-quint); }
+        .group:hover .route-bus { transform: translate(calc(-50% + 7px), -50%); }
+
+        /* Accessibility: reduced-motion → everything visible, still, instant */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+            html.js-anim [data-reveal] > * { opacity: 1 !important; transform: none !important; }
+            .group:hover .route-bus { transform: translate(-50%, -50%) !important; }
+        }
+
+        select {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 0.9rem center; background-size: 1.1em;
+        }
+
+        .overlay { opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+        .overlay.active { opacity: 1; pointer-events: all; }
+
+        @supports (-webkit-touch-callout: none) {
+            .bg-fixed { background-attachment: scroll; }
+        }
+
+        .dot-grid {
+            background-image: radial-gradient(rgba(174,14,14,0.14) 1px, transparent 1px);
+            background-size: 18px 18px;
+            background-color: #ffffff;
+        }
+
+        /* Lucide icons inherit currentColor and sit on the text baseline nicely.
+           :not(.hidden) so this never overrides Tailwind's `hidden` on toggled icons. */
+        [data-lucide]:not(.hidden) { display: inline-block; vertical-align: middle; stroke-width: 2; }
+
+        /* * =========================================================================
+         * BOOKING FLOW (SafariPlus v2 REST API) — our own native UI, see booking.js
+         * =========================================================================
+         */
+        /* Seat map: CSS grid positioned from the API's rowIndex/columnIndex */
+        .bf-seatmap { display: grid; gap: 8px; justify-content: start; }
+        .bf-seat {
+            width: 44px; height: 44px; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 0.8rem; cursor: pointer;
+            border: 1.5px solid #cbd5e1; background: #fff; color: #1a1a1a;
+            transition: background-color .15s, border-color .15s, transform .15s var(--ease-quint);
+        }
+        .bf-seat:hover:not(.bf-seat--taken) { border-color: #AE0E0E; transform: translateY(-1px); }
+        .bf-seat--taken { background: #e2e8f0; color: #94a3b8; border-color: #e2e8f0; cursor: not-allowed; }
+        .bf-seat--selected { background: #AE0E0E; color: #fff; border-color: #FFCC00; box-shadow: 0 0 0 2px #FFCC00; }
+
+        /* Spinner for loading states */
+        .bf-spin { animation: bf-rotate 1s linear infinite; }
+        @keyframes bf-rotate { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .bf-spin { animation: none; } }
+    </style>
+</head>
+<body class="text-textDark flex flex-col min-h-screen">
+
+    <!-- Top Bar -->
+    <div id="top-bar" class="bg-textDark text-white py-2 px-4 text-xs font-medium border-b border-govGold/40">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
+            <div class="flex items-center gap-2 text-govGold uppercase tracking-wider font-bold">
+                <i data-lucide="info" class="w-4 h-4"></i> Taarifa Rasmi za Frester Bus
+            </div>
+            <div class="flex gap-6">
+                <span class="flex items-center gap-1.5"><i data-lucide="phone" class="w-3.5 h-3.5"></i> Msaada: +255 629342071</span>
+                <span class="hidden sm:flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5"></i> fresterbusses@gmail.com</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scroll sentinel: when it leaves the viewport, the sticky nav firms up -->
+    <span id="top-sentinel" aria-hidden="true" class="absolute top-0 left-0 h-1 w-1"></span>
+
+    <!-- Sticky Glass Navigation -->
+    <header id="site-header" class="sticky top-0 z-40 w-full bg-govBlue/85 backdrop-blur-md border-b border-white/10 shadow-lift">
+        <nav class="max-w-7xl mx-auto px-4 md:px-6 py-3.5 flex items-center justify-between" aria-label="Main Navigation">
+            <a href="#" onclick="goBackToHome()" class="flex items-center group" aria-label="Frester Bus">
+                <img src="assets/frester-logo.svg" alt="Frester Bus" class="h-12 w-auto max-w-[160px] transition-transform duration-200 group-hover:scale-105 group-active:scale-95" />
+            </a>
+
+            <!-- Default Navigation Links -->
+            <div id="main-nav-links" class="hidden lg:flex items-center gap-1 font-semibold text-white/90 text-sm">
+                <a href="#booking" class="px-3 py-2 rounded-btn hover:text-white hover:bg-white/10 active:bg-white/5 transition-colors">Tafuta Tiketi</a>
+                <a href="#vituo" class="px-3 py-2 rounded-btn hover:text-white hover:bg-white/10 active:bg-white/5 transition-colors">Vituo Vyetu</a>
+                <a href="#destinations" class="px-3 py-2 rounded-btn hover:text-white hover:bg-white/10 active:bg-white/5 transition-colors">Ruti Zetu</a>
+                <a href="#about" class="px-3 py-2 rounded-btn hover:text-white hover:bg-white/10 active:bg-white/5 transition-colors">Kuhusu Sisi</a>
+                <a href="#contact" class="ml-2 inline-flex items-center gap-2 bg-govGold text-textDark px-4 py-2 rounded-btn font-bold hover:bg-white active:scale-95 transition-all">
+                    Wasiliana Nasi <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </a>
+            </div>
+
+            <!-- Mobile menu button -->
+            <button id="mobile-menu-btn" type="button" aria-label="Fungua menyu" aria-controls="mobile-menu" aria-expanded="false" class="lg:hidden flex h-11 w-11 items-center justify-center rounded-btn text-govGold hover:bg-white/10 active:scale-95 transition">
+                <i id="icon-menu" data-lucide="menu" class="w-7 h-7"></i>
+                <i id="icon-close" data-lucide="x" class="w-7 h-7 hidden"></i>
+            </button>
+
+        </nav>
+
+        <!-- Mobile Menu Panel -->
+        <div id="mobile-menu" class="hidden lg:hidden bg-textDark/95 backdrop-blur-md border-t border-white/10">
+            <nav class="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-1 font-semibold text-white text-sm" aria-label="Mobile Navigation">
+                <a href="#booking" class="flex items-center justify-between py-3 px-3 rounded-btn hover:bg-white/10 active:bg-white/5 transition-colors">Tafuta Tiketi <i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i></a>
+                <a href="#vituo" class="flex items-center justify-between py-3 px-3 rounded-btn hover:bg-white/10 active:bg-white/5 transition-colors">Vituo Vyetu <i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i></a>
+                <a href="#destinations" class="flex items-center justify-between py-3 px-3 rounded-btn hover:bg-white/10 active:bg-white/5 transition-colors">Ruti Zetu <i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i></a>
+                <a href="#about" class="flex items-center justify-between py-3 px-3 rounded-btn hover:bg-white/10 active:bg-white/5 transition-colors">Kuhusu Sisi <i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i></a>
+                <a href="#contact" class="mt-2 flex items-center justify-center gap-2 py-3 px-3 bg-govGold text-textDark rounded-btn font-bold active:scale-95 transition">Wasiliana Nasi</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- BOOKING FLOW — our own native UI on the SafariPlus v2 REST API (see booking.js).
+         Shown in place of #main-content while a search/booking is active; the site header
+         stays visible because this is our page, not a third-party takeover. -->
+    <section id="booking-flow" class="hidden flex-grow w-full" aria-live="polite">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+            <div id="bf-root"></div>
+        </div>
+    </section>
+
+    <!-- CONTENT KUU YA TOVUTI (Hufichwa wakati booking flow inafanya kazi) -->
+    <main id="main-content" class="flex-grow">
+        <!-- Hero Section — left-aligned, navy gradient (no centered hero) -->
+        <section class="relative w-full min-h-[68vh] flex items-center bg-fixed bg-center bg-cover border-b-4 border-govGold" style="background-image: url('assets/hero-bg.webp');">
+            <!-- Directional navy gradient for readability -->
+            <div class="absolute inset-0 bg-gradient-to-r from-textDark via-textDark/80 to-textDark/20"></div>
+
+            <div class="relative z-10 w-full max-w-7xl mx-auto px-4 md:px-6 py-16">
+                <div class="max-w-2xl" data-reveal data-reveal-now>
+                    <span class="inline-flex items-center gap-2 bg-govGold/15 text-govGold border border-govGold/30 backdrop-blur-sm px-3 py-1.5 rounded-btn font-bold uppercase text-xs tracking-widest mb-6">
+                        <i data-lucide="badge-check" class="w-4 h-4"></i> Mfumo Rasmi wa Tiketi
+                    </span>
+                    <h1 class="font-display text-5xl md:text-7xl font-extrabold text-white leading-[1.05] mb-6">
+                        Karibu <span class="text-govGold">Frester Bus</span>
+                    </h1>
+                    <p class="text-lg md:text-xl text-slate-200 font-medium max-w-xl leading-relaxed">
+                        Kamilisha uhifadhi wa tiketi yako kidijitali. Usafiri salama, wenye hadhi na uhakika kufika kwa wakati.
+                    </p>
+                    <div class="mt-8 flex flex-wrap items-center gap-3">
+                        <a href="#booking" class="inline-flex items-center gap-2 bg-govGold text-textDark px-6 py-3 rounded-btn font-bold hover:bg-white active:scale-95 transition-all shadow-lift">
+                            <i data-lucide="ticket" class="w-5 h-5"></i> Kata Tiketi Sasa
+                        </a>
+                        <a href="#destinations" class="inline-flex items-center gap-2 bg-white/10 text-white border border-white/25 backdrop-blur-sm px-6 py-3 rounded-btn font-bold hover:bg-white/20 active:scale-95 transition-all">
+                            Angalia Ruti Zetu
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Booking Engine — glass card overlapping hero -->
+        <section id="booking" class="max-w-6xl mx-auto px-4 sm:px-6 relative z-20 -mt-16 mb-20" data-reveal>
+            <div class="bg-white/80 backdrop-blur-xl border border-white/60 shadow-card rounded-card overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200/70 flex justify-between items-center">
+                    <h2 class="flex items-center gap-2 font-bold text-textDark tracking-tight">
+                        <i data-lucide="ticket" class="w-5 h-5 text-govGoldDark"></i> Fomu ya Kukata Tiketi
+                    </h2>
+                    <span class="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-btn">Hatua 1/3</span>
+                </div>
+
+                <form id="bookingForm" class="p-6 grid grid-cols-1 md:grid-cols-12 gap-4" aria-label="Fomu ya tiketi">
+
+                    <!-- Kutoka -->
+                    <div class="md:col-span-3 flex flex-col">
+                        <label for="fromInput" class="text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Kutoka (Mkoa)</label>
+                        <div class="relative bg-white border border-slate-300 rounded-btn flex items-center transition-all focus-within:border-govBlue focus-within:ring-2 focus-within:ring-govBlue/20">
+                            <i data-lucide="map-pin" class="w-5 h-5 absolute left-3 text-govBlue pointer-events-none"></i>
+                            <select id="fromInput" name="from" required class="w-full bg-transparent text-textDark font-semibold py-3 pl-10 pr-8 outline-none cursor-pointer rounded-btn">
+                                <option value="" disabled selected>Chagua Mkoa&hellip;</option>
+                                <option value="Dar es Salaam">Dar es Salaam</option>
+                                <option value="Dodoma">Dodoma</option>
+                                <option value="Mwanza">Mwanza</option>
+                                <option value="Arusha">Arusha</option>
+                                <option value="Singida">Singida</option>
+                                <option value="Iringa">Iringa</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Kwenda -->
+                    <div class="md:col-span-3 flex flex-col">
+                        <label for="toInput" class="text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Kwenda (Mkoa)</label>
+                        <div class="relative bg-white border border-slate-300 rounded-btn flex items-center transition-all focus-within:border-govBlue focus-within:ring-2 focus-within:ring-govBlue/20">
+                            <i data-lucide="flag" class="w-5 h-5 absolute left-3 text-govBlue pointer-events-none"></i>
+                            <select id="toInput" name="to" required class="w-full bg-transparent text-textDark font-semibold py-3 pl-10 pr-8 outline-none cursor-pointer rounded-btn">
+                                <option value="" disabled selected>Chagua Mkoa&hellip;</option>
+                                <option value="Dar es Salaam">Dar es Salaam</option>
+                                <option value="Dodoma">Dodoma</option>
+                                <option value="Mwanza">Mwanza</option>
+                                <option value="Arusha">Arusha</option>
+                                <option value="Singida">Singida</option>
+                                <option value="Iringa">Iringa</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Tarehe -->
+                    <div class="md:col-span-3 flex flex-col">
+                        <label for="dateInput" class="text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Tarehe ya Kusafiri</label>
+                        <div class="relative bg-white border border-slate-300 rounded-btn flex items-center transition-all focus-within:border-govBlue focus-within:ring-2 focus-within:ring-govBlue/20">
+                            <i data-lucide="calendar" class="w-5 h-5 absolute left-3 text-govBlue pointer-events-none"></i>
+                            <input type="date" id="dateInput" name="date" required aria-required="true" class="w-full bg-transparent text-textDark font-semibold py-3 pl-10 pr-3 outline-none cursor-pointer rounded-btn" />
+                        </div>
+                    </div>
+
+                    <!-- Abiria -->
+                    <div class="md:col-span-2 flex flex-col">
+                        <label for="passengersInput" class="text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Idadi ya Abiria</label>
+                        <div class="relative bg-white border border-slate-300 rounded-btn flex items-center transition-all focus-within:border-govBlue focus-within:ring-2 focus-within:ring-govBlue/20">
+                            <i data-lucide="users" class="w-5 h-5 absolute left-3 text-govBlue pointer-events-none"></i>
+                            <select id="passengersInput" name="passengers" class="w-full bg-transparent text-textDark font-semibold py-3 pl-10 pr-9 outline-none cursor-pointer rounded-btn">
+                                <option value="1">1 Abiria</option>
+                                <option value="2">2 Abiria</option>
+                                <option value="3">3 Abiria</option>
+                                <option value="4">4 Abiria</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Button -->
+                    <div class="md:col-span-1 flex items-end">
+                        <button type="submit" aria-label="Tafuta tiketi" class="w-full h-[46px] bg-govBlue text-white rounded-btn font-bold hover:bg-govBlueDark active:scale-95 transition-all flex items-center justify-center shadow-md">
+                            <i data-lucide="search" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- Pick-up Points (Bento Grid) -->
+        <section id="vituo" class="max-w-6xl mx-auto px-4 sm:px-6 mb-20">
+            <div class="mb-8">
+                <span class="text-xs font-bold text-govGoldDark uppercase tracking-[0.2em]">Vituo Vyetu</span>
+                <h2 class="font-display text-3xl md:text-4xl font-bold text-textDark mt-1">Vituo Vya Kupandia Mikoani</h2>
+                <p class="text-slate-600 mt-2 font-medium max-w-2xl">Tafadhali fika kituo cha basi angalau dakika 30 kabla ya muda wa safari.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-reveal>
+                <div class="group bg-white p-5 border border-slate-200 rounded-card shadow-card hover:shadow-lift hover:-translate-y-1 transition-all duration-200">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-btn bg-govBlue/5 text-govBlue mb-4 group-hover:bg-govBlue group-hover:text-white transition-colors"><i data-lucide="map-pin" class="w-5 h-5"></i></span>
+                    <h3 class="font-bold text-lg text-textDark">Dar es Salaam</h3>
+                    <p class="text-sm font-semibold text-slate-800 mt-1">Magufuli Bus Terminal</p>
+                    <p class="text-xs text-slate-600 mt-0.5">Mbezi Luis, Ofisi Namba 45</p>
+                </div>
+                <div class="group bg-white p-5 border border-slate-200 rounded-card shadow-card hover:shadow-lift hover:-translate-y-1 transition-all duration-200">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-btn bg-govBlue/5 text-govBlue mb-4 group-hover:bg-govBlue group-hover:text-white transition-colors"><i data-lucide="map-pin" class="w-5 h-5"></i></span>
+                    <h3 class="font-bold text-lg text-textDark">Dodoma</h3>
+                    <p class="text-sm font-semibold text-slate-800 mt-1">Kituo cha Nanenane</p>
+                    <p class="text-xs text-slate-600 mt-0.5">Stand Kuu ya Mabasi</p>
+                </div>
+                <div class="group bg-white p-5 border border-slate-200 rounded-card shadow-card hover:shadow-lift hover:-translate-y-1 transition-all duration-200">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-btn bg-govBlue/5 text-govBlue mb-4 group-hover:bg-govBlue group-hover:text-white transition-colors"><i data-lucide="map-pin" class="w-5 h-5"></i></span>
+                    <h3 class="font-bold text-lg text-textDark">Singida</h3>
+                    <p class="text-sm font-semibold text-slate-800 mt-1">Stand Kuu (Misuna)</p>
+                    <p class="text-xs text-slate-600 mt-0.5">Ofisi za Frester Bus</p>
+                </div>
+                <div class="group bg-white p-5 border border-slate-200 rounded-card shadow-card hover:shadow-lift hover:-translate-y-1 transition-all duration-200">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-btn bg-govBlue/5 text-govBlue mb-4 group-hover:bg-govBlue group-hover:text-white transition-colors"><i data-lucide="map-pin" class="w-5 h-5"></i></span>
+                    <h3 class="font-bold text-lg text-textDark">Iringa</h3>
+                    <p class="text-sm font-semibold text-slate-800 mt-1">Stand Mpya Igumbilo</p>
+                    <p class="text-xs text-slate-600 mt-0.5">Eneo la Kupakia Abiria</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Popular Routes -->
+        <section id="destinations" class="bg-white border-y border-slate-200 py-20 mb-20">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6">
+                <div class="mb-10">
+                    <span class="text-xs font-bold text-govGoldDark uppercase tracking-[0.2em]">Ruti Zetu</span>
+                    <h2 class="font-display text-3xl md:text-4xl font-bold text-textDark mt-1">Ruti Zinazotumika Mara kwa Mara</h2>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" data-reveal>
+                    <!-- Route 1 -->
+                    <div class="dot-grid border border-slate-200 shadow-card rounded-card overflow-hidden flex flex-col relative group hover:shadow-lift transition-shadow">
+                        <div class="absolute inset-0 bg-white/70 group-hover:bg-white/85 transition-colors"></div>
+                        <div class="relative z-10 p-6 flex flex-col h-full justify-between gap-5">
+                            <div>
+                                <div class="flex items-center justify-between mb-4">
+                                    <span class="text-govBlue font-display font-extrabold text-2xl">DAR</span>
+                                    <div class="flex-grow border-t-2 border-dashed border-govGold mx-3 relative">
+                                        <span class="route-bus absolute top-1/2 left-1/2 -translate-y-1/2 -translate-x-1/2 bg-white px-1.5 text-govBlue"><i data-lucide="bus" class="w-4 h-4"></i></span>
+                                    </div>
+                                    <span class="text-govBlue font-display font-extrabold text-2xl">DOM</span>
+                                </div>
+                                <h3 class="font-bold text-slate-800">Dar es Salaam &ndash; Dodoma</h3>
+                                <p class="text-xs text-slate-600 font-semibold mt-1">Mabasi ya Asubuhi na Mchana</p>
+                            </div>
+                            <button class="quick-book-btn inline-flex items-center justify-center gap-2 bg-govBlue text-white text-sm font-bold py-2.5 px-4 rounded-btn hover:bg-govBlueDark active:scale-95 transition-all w-full" data-from="Dar es Salaam" data-to="Dodoma">
+                                Kata Tiketi <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Route 2 -->
+                    <div class="dot-grid border border-slate-200 shadow-card rounded-card overflow-hidden flex flex-col relative group hover:shadow-lift transition-shadow">
+                        <div class="absolute inset-0 bg-white/70 group-hover:bg-white/85 transition-colors"></div>
+                        <div class="relative z-10 p-6 flex flex-col h-full justify-between gap-5">
+                            <div>
+                                <div class="flex items-center justify-between mb-4">
+                                    <span class="text-govBlue font-display font-extrabold text-2xl">SGD</span>
+                                    <div class="flex-grow border-t-2 border-dashed border-govGold mx-3 relative">
+                                        <span class="route-bus absolute top-1/2 left-1/2 -translate-y-1/2 -translate-x-1/2 bg-white px-1.5 text-govBlue"><i data-lucide="bus" class="w-4 h-4"></i></span>
+                                    </div>
+                                    <span class="text-govBlue font-display font-extrabold text-2xl">DAR</span>
+                                </div>
+                                <h3 class="font-bold text-slate-800">Singida &ndash; Dar es Salaam</h3>
+                                <p class="text-xs text-slate-600 font-semibold mt-1">Daraja la Juu (Luxury)</p>
+                            </div>
+                            <button class="quick-book-btn inline-flex items-center justify-center gap-2 bg-govBlue text-white text-sm font-bold py-2.5 px-4 rounded-btn hover:bg-govBlueDark active:scale-95 transition-all w-full" data-from="Singida" data-to="Dar es Salaam">
+                                Kata Tiketi <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Route 3 -->
+                    <div class="dot-grid border border-slate-200 shadow-card rounded-card overflow-hidden flex flex-col relative group hover:shadow-lift transition-shadow">
+                        <div class="absolute inset-0 bg-white/70 group-hover:bg-white/85 transition-colors"></div>
+                        <div class="relative z-10 p-6 flex flex-col h-full justify-between gap-5">
+                            <div>
+                                <div class="flex items-center justify-between mb-4">
+                                    <span class="text-govBlue font-display font-extrabold text-2xl">IRI</span>
+                                    <div class="flex-grow border-t-2 border-dashed border-govGold mx-3 relative">
+                                        <span class="route-bus absolute top-1/2 left-1/2 -translate-y-1/2 -translate-x-1/2 bg-white px-1.5 text-govBlue"><i data-lucide="bus" class="w-4 h-4"></i></span>
+                                    </div>
+                                    <span class="text-govBlue font-display font-extrabold text-2xl">DAR</span>
+                                </div>
+                                <h3 class="font-bold text-slate-800">Iringa &ndash; Dar es Salaam</h3>
+                                <p class="text-xs text-slate-600 font-semibold mt-1">Safari Salama, Starehe Mwanzo Mwisho</p>
+                            </div>
+                            <button class="quick-book-btn inline-flex items-center justify-center gap-2 bg-govBlue text-white text-sm font-bold py-2.5 px-4 rounded-btn hover:bg-govBlueDark active:scale-95 transition-all w-full" data-from="Iringa" data-to="Dar es Salaam">
+                                Kata Tiketi <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Fleet Gallery (Bento Grid) -->
+        <section id="gallery" class="max-w-6xl mx-auto px-4 sm:px-6 mb-20">
+            <div class="mb-8">
+                <span class="text-xs font-bold text-govGoldDark uppercase tracking-[0.2em]">Fleet</span>
+                <h2 class="font-display text-3xl md:text-4xl font-bold text-textDark mt-1">Mabasi Yetu</h2>
+                <p class="text-slate-600 mt-2 font-medium max-w-2xl">Tumeekeza kwenye mabasi ya kisasa aina ya Yutong na Scania kwa usalama wako.</p>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4" data-reveal>
+                <div class="col-span-2 row-span-2 rounded-card overflow-hidden border border-slate-200 shadow-card">
+                    <img src="assets/hero-bg.webp" alt="Basi la Frester aina ya Yutong" loading="lazy" class="w-full h-full object-cover hover:scale-105 transition-transform duration-500" />
+                </div>
+                <div class="rounded-card overflow-hidden border border-slate-200 shadow-card h-32 md:h-48">
+                    <img src="assets/hero-bg.webp" alt="Mtazamo wa basi la Frester" loading="lazy" class="w-full h-full object-cover object-left hover:scale-105 transition-transform duration-500" />
+                </div>
+                <div class="rounded-card overflow-hidden border border-slate-200 shadow-card h-32 md:h-48">
+                    <img src="assets/hero-bg.webp" alt="Mtazamo wa pembeni wa basi" loading="lazy" class="w-full h-full object-cover object-right hover:scale-105 transition-transform duration-500" />
+                </div>
+                <div class="col-span-2 rounded-card overflow-hidden border border-slate-200 shadow-card h-32 md:h-48">
+                    <img src="assets/hero-bg.webp" alt="Basi likiwa safarini" loading="lazy" class="w-full h-full object-cover object-bottom hover:scale-105 transition-transform duration-500" />
+                </div>
+            </div>
+        </section>
+
+        <!-- About Us & Founder -->
+        <section id="about" class="max-w-6xl mx-auto px-4 sm:px-6 mb-20">
+            <div class="bg-white border border-slate-200 shadow-card rounded-card overflow-hidden">
+                <div class="bg-govBlue text-white p-8 border-b-4 border-govGold">
+                    <h2 class="font-display text-3xl font-bold flex items-center gap-3">
+                        <i data-lucide="building-2" class="w-7 h-7 text-govGold"></i> Kuhusu Frester Bus
+                    </h2>
+                </div>
+                <div class="p-8 md:p-10 grid grid-cols-1 lg:grid-cols-2 gap-12">
+                    <div>
+                        <h3 class="font-bold text-xl text-textDark mb-4 border-b border-slate-200 pb-3">Dira na Dhima Yetu</h3>
+                        <p class="text-slate-700 font-medium mb-4 leading-relaxed">
+                            Frester Bus ni kampuni inayojivunia kutoa huduma bora za usafiri wa abiria nchini Tanzania. Tumejikita katika kuhakikisha kila Mtanzania anasafiri kwa usalama, amani, na kufika anapokwenda kwa wakati.
+                        </p>
+                        <p class="text-slate-700 font-medium leading-relaxed">
+                            Uwekezaji wetu mkubwa kwenye vyombo vya kisasa na mifumo ya kidijitali (kama mfumo huu wa kukata tiketi) unalenga kurahisisha huduma zetu na kuokoa muda wa wateja wetu. Usalama wako ndio kipaumbele chetu namba moja.
+                        </p>
+                    </div>
+
+                    <!-- Founder Profile (Glass) -->
+                    <div class="relative bg-govGray border border-slate-200 rounded-card p-6 overflow-hidden">
+                        <i data-lucide="quote" class="w-16 h-16 text-slate-200 absolute top-4 right-4"></i>
+                        <h3 class="font-bold text-sm text-govBlue mb-4 uppercase tracking-[0.15em]">Ujumbe wa Mkurugenzi</h3>
+                        <p class="relative text-slate-700 italic leading-relaxed mb-6">
+                            &ldquo;Lengo letu kuu limekuwa ni kuinua viwango vya usafiri wa barabara nchini. Usalama, uaminifu, na huduma bora siyo ahadi tu, bali ni msingi wa utendaji kazi wetu wa kila siku ndani ya Frester Bus. Tunawashukuru Watanzania kwa kuendelea kutuamini.&rdquo;
+                        </p>
+                        <div class="flex items-center gap-4 pt-4 border-t border-slate-200">
+                            <div class="w-14 h-14 rounded-btn overflow-hidden border-2 border-govGold shrink-0">
+                                <img src="https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=200&auto=format&fit=crop" alt="Picha ya Mkurugenzi Mtendaji" loading="lazy" class="w-full h-full object-cover" />
+                            </div>
+                            <div>
+                                <h4 class="font-bold text-textDark text-lg leading-tight">Lorem Ipsum</h4>
+                                <p class="text-slate-600 text-xs font-bold uppercase tracking-wider mt-0.5">Mkurugenzi Mtendaji (CEO)</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Service Standards -->
+        <section class="max-w-6xl mx-auto px-4 sm:px-6 mb-20">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6" data-reveal>
+                <div class="group bg-white p-6 border border-slate-200 rounded-card shadow-card hover:shadow-lift hover:-translate-y-1 transition-all duration-200">
+                    <span class="flex h-14 w-14 items-center justify-center rounded-btn bg-govBlue/5 text-govBlue mb-4 group-hover:bg-govBlue group-hover:text-white transition-colors"><i data-lucide="shield-check" class="w-7 h-7"></i></span>
+                    <h3 class="font-bold text-lg mb-2 text-textDark">Madereva Wazoefu</h3>
+                    <p class="text-slate-600 text-sm font-medium leading-relaxed">Madereva wetu wamepitia mafunzo maalum na wana leseni zenye hadhi kuhakikisha usalama barabarani.</p>
+                </div>
+                <div class="group bg-white p-6 border border-slate-200 rounded-card shadow-card hover:shadow-lift hover:-translate-y-1 transition-all duration-200">
+                    <span class="flex h-14 w-14 items-center justify-center rounded-btn bg-govGold/15 text-govGoldDark mb-4 group-hover:bg-govGold group-hover:text-govBlue transition-colors"><i data-lucide="headphones" class="w-7 h-7"></i></span>
+                    <h3 class="font-bold text-lg mb-2 text-textDark">Huduma kwa Wateja</h3>
+                    <p class="text-slate-600 text-sm font-medium leading-relaxed">Wahudumu wetu wako tayari kukusaidia masaa 24 kuhusu tiketi, ratiba, na taarifa za safari.</p>
+                </div>
+                <div class="group bg-white p-6 border border-slate-200 rounded-card shadow-card hover:shadow-lift hover:-translate-y-1 transition-all duration-200">
+                    <span class="flex h-14 w-14 items-center justify-center rounded-btn bg-govBlue/5 text-govBlue mb-4 group-hover:bg-govBlue group-hover:text-white transition-colors"><i data-lucide="wrench" class="w-7 h-7"></i></span>
+                    <h3 class="font-bold text-lg mb-2 text-textDark">Matengenezo Makini</h3>
+                    <p class="text-slate-600 text-sm font-medium leading-relaxed">Mabasi yetu yanafanyiwa ukaguzi wa kina kabla na baada ya kila safari kuepuka usumbufu barabarani.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Contact Section -->
+        <section id="contact" class="max-w-6xl mx-auto px-4 sm:px-6 mb-20">
+            <div class="bg-govBlue text-white rounded-card overflow-hidden shadow-card flex flex-col md:flex-row">
+                <div class="md:w-1/2 p-10 flex flex-col justify-center relative">
+                    <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-30"></div>
+                    <div class="relative">
+                        <h2 class="font-display text-3xl font-bold mb-2">Wasiliana Nasi</h2>
+                        <div class="h-1 w-16 bg-govGold rounded-full mb-8"></div>
+
+                        <ul class="space-y-6">
+                            <li class="flex items-center gap-4">
+                                <span class="w-12 h-12 bg-white/10 rounded-btn flex items-center justify-center text-govGold border border-white/20 shrink-0"><i data-lucide="phone-call" class="w-5 h-5"></i></span>
+                                <div>
+                                    <p class="text-xs uppercase tracking-wider font-bold text-slate-300">Piga Simu / WhatsApp</p>
+                                    <p class="font-bold text-xl">+255 629342071</p>
+                                </div>
+                            </li>
+                            <li class="flex items-center gap-4">
+                                <span class="w-12 h-12 bg-white/10 rounded-btn flex items-center justify-center text-govGold border border-white/20 shrink-0"><i data-lucide="mail" class="w-5 h-5"></i></span>
+                                <div>
+                                    <p class="text-xs uppercase tracking-wider font-bold text-slate-300">Barua Pepe</p>
+                                    <p class="font-bold text-lg break-all">fresterbusses@gmail.com</p>
+                                </div>
+                            </li>
+                            <li class="flex items-center gap-4">
+                                <span class="w-12 h-12 bg-white/10 rounded-btn flex items-center justify-center text-govGold border border-white/20 shrink-0"><i data-lucide="map-pin" class="w-5 h-5"></i></span>
+                                <div>
+                                    <p class="text-xs uppercase tracking-wider font-bold text-slate-300">Ofisi Kuu</p>
+                                    <p class="font-bold text-lg">Magufuli Bus Terminal, Dar es Salaam</p>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="md:w-1/2 bg-white p-10 text-textDark">
+                    <h3 class="font-bold text-xl mb-6 text-textDark border-b border-slate-200 pb-3">Tutumie Ujumbe</h3>
+                    <form class="space-y-4" onsubmit="event.preventDefault(); alert('Ujumbe wako umepokelewa. Tutawasiliana nawe hivi punde.');">
+                        <div>
+                            <label for="c-name" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Jina Kamili</label>
+                            <input id="c-name" type="text" class="w-full bg-white border border-slate-300 p-3 rounded-btn transition-all focus:border-govBlue focus:ring-2 focus:ring-govBlue/20 outline-none" required>
+                        </div>
+                        <div>
+                            <label for="c-phone" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Namba ya Simu</label>
+                            <input id="c-phone" type="tel" class="w-full bg-white border border-slate-300 p-3 rounded-btn transition-all focus:border-govBlue focus:ring-2 focus:ring-govBlue/20 outline-none" required>
+                        </div>
+                        <div>
+                            <label for="c-msg" class="block text-xs font-bold text-slate-600 uppercase tracking-wide mb-1.5">Ujumbe Wako</label>
+                            <textarea id="c-msg" rows="4" class="w-full bg-white border border-slate-300 p-3 rounded-btn transition-all focus:border-govBlue focus:ring-2 focus:ring-govBlue/20 outline-none resize-none" required></textarea>
+                        </div>
+                        <button type="submit" class="inline-flex items-center justify-center gap-2 bg-govGold text-textDark font-bold py-3 px-6 rounded-btn hover:bg-govGoldDark active:scale-95 transition-all w-full shadow-md">
+                            Tuma Ujumbe <i data-lucide="send" class="w-4 h-4"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer id="main-footer" class="bg-textDark text-white pt-14 pb-6 border-t-4 border-govGold mt-auto">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-3 gap-10 mb-8 border-b border-white/10 pb-10">
+
+            <!-- Brand -->
+            <div>
+                <div class="mb-4">
+                    <img src="assets/frester-logo.svg" alt="Frester Bus" class="h-12 w-auto max-w-[170px]" />
+                </div>
+                <p class="text-slate-300 font-medium text-sm leading-relaxed">
+                    Frester Bus inatoa huduma za usafiri wa abiria kati ya mikoa mbalimbali Tanzania. Tunajivunia kutoa huduma bora, salama na za uhakika.
+                </p>
+            </div>
+
+            <!-- Links -->
+            <div>
+                <h4 class="font-bold mb-4 text-govGold uppercase tracking-wider text-sm">Viungo Muhimu</h4>
+                <ul class="space-y-2.5 text-slate-300 font-medium text-sm">
+                    <li><a href="#booking" class="inline-flex items-center gap-2 hover:text-white transition-colors"><i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i> Tafuta Tiketi</a></li>
+                    <li><a href="#destinations" class="inline-flex items-center gap-2 hover:text-white transition-colors"><i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i> Ruti Zetu</a></li>
+                    <li><a href="#vituo" class="inline-flex items-center gap-2 hover:text-white transition-colors"><i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i> Vituo Vya Kupandia</a></li>
+                    <li><a href="#about" class="inline-flex items-center gap-2 hover:text-white transition-colors"><i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i> Kuhusu Sisi</a></li>
+                </ul>
+            </div>
+
+            <!-- Legal -->
+            <div>
+                <h4 class="font-bold mb-4 text-govGold uppercase tracking-wider text-sm">Miongozo &amp; Sheria</h4>
+                <ul class="space-y-2.5 text-slate-300 font-medium text-sm">
+                    <li><a href="#" class="inline-flex items-center gap-2 hover:text-white transition-colors"><i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i> Vigezo na Masharti</a></li>
+                    <li><a href="#" class="inline-flex items-center gap-2 hover:text-white transition-colors"><i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i> Sera ya Faragha</a></li>
+                    <li><a href="#" class="inline-flex items-center gap-2 hover:text-white transition-colors"><i data-lucide="chevron-right" class="w-4 h-4 text-govGold"></i> Kughairi Tiketi</a></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row justify-between items-center gap-4 text-slate-400 font-medium text-xs uppercase tracking-wider">
+            <p>&copy; 2026 Frester Bus. Haki zote zimehifadhiwa.</p>
+            <p>Mfumo unendeshwa na <span class="text-govGold font-bold">Safari Yetu</span></p>
+        </div>
+    </footer>
+
+    <!-- Booking Interaction Logic -->
+    <script>
+        // Kubadili mwonekano: ukurasa mkuu <-> booking flow (yote ni UI yetu wenyewe).
+        // The v2 flow keeps the site header visible — it's our page, not a takeover.
+        function goBackToHome() {
+            if (window.BookingFlow && BookingFlow.isActive()) BookingFlow.close();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Funga menyu ya simu (hutumika sehemu kadhaa)
+        function closeMobileMenu() {
+            const menu = document.getElementById('mobile-menu');
+            const btn = document.getElementById('mobile-menu-btn');
+            if (!menu || !btn) return;
+            menu.classList.add('hidden');
+            btn.setAttribute('aria-expanded', 'false');
+            document.getElementById('icon-menu').classList.remove('hidden');
+            document.getElementById('icon-close').classList.add('hidden');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Render Lucide SVG icons
+            if (window.lucide) lucide.createIcons();
+
+            // ---- Motion: hero load entrance + reveal-on-view (staggered) ----
+            const reveals = Array.from(document.querySelectorAll('[data-reveal]'));
+            const stagger = (container) => {
+                const kids = container.children;
+                for (let i = 0; i < kids.length; i++) {
+                    kids[i].style.transitionDelay = Math.min(i, 8) * 80 + 'ms';
+                }
+                container.classList.add('in');
+            };
+            // Hero plays immediately on load (the one orchestrated entrance)
+            reveals.filter(el => el.hasAttribute('data-reveal-now'))
+                   .forEach(el => requestAnimationFrame(() => requestAnimationFrame(() => stagger(el))));
+            // Everything else reveals as it scrolls into view, once
+            const deferred = reveals.filter(el => !el.hasAttribute('data-reveal-now'));
+            if ('IntersectionObserver' in window && deferred.length) {
+                const io = new IntersectionObserver((entries, obs) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) { stagger(entry.target); obs.unobserve(entry.target); }
+                    });
+                }, { rootMargin: '0px 0px -12% 0px', threshold: 0.15 });
+                deferred.forEach(el => io.observe(el));
+                // Safety net: never let ANY reveal ship blank if it never fires — the
+                // observer (scroll sections) or rAF (hero) both pause in background tabs and
+                // headless renderers. setTimeout still fires, so force-reveal anything hidden.
+                setTimeout(() => document.querySelectorAll('[data-reveal]').forEach(el => {
+                    if (!el.classList.contains('in')) stagger(el);
+                }), 2600);
+            } else {
+                deferred.forEach(stagger); // no observer support → show immediately
+            }
+
+            // Sticky nav firms up once the page scrolls past the top sentinel
+            const sentinel = document.getElementById('top-sentinel');
+            const header = document.getElementById('site-header');
+            if (sentinel && header && 'IntersectionObserver' in window) {
+                new IntersectionObserver(([e]) => {
+                    header.classList.toggle('scrolled', !e.isIntersecting);
+                }, { threshold: 0 }).observe(sentinel);
+            }
+
+            // Mobile menu toggle
+            const mobileBtn = document.getElementById('mobile-menu-btn');
+            const mobileMenu = document.getElementById('mobile-menu');
+            const iconMenu = document.getElementById('icon-menu');
+            const iconClose = document.getElementById('icon-close');
+            if (mobileBtn && mobileMenu) {
+                mobileBtn.addEventListener('click', () => {
+                    const isOpen = !mobileMenu.classList.contains('hidden');
+                    if (isOpen) {
+                        closeMobileMenu();
+                    } else {
+                        mobileMenu.classList.remove('hidden');
+                        mobileBtn.setAttribute('aria-expanded', 'true');
+                        iconMenu.classList.add('hidden');
+                        iconClose.classList.remove('hidden');
+                    }
+                });
+                // Close the menu after tapping any link inside it
+                mobileMenu.querySelectorAll('a').forEach(link => link.addEventListener('click', closeMobileMenu));
+            }
+
+            // Set minimum date to today (local time, not UTC) for the booking input
+            const dateInput = document.getElementById('dateInput');
+            if (dateInput) {
+                const now = new Date();
+                const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+                    .toISOString().split("T")[0];
+                dateInput.min = today;
+            }
+
+            // Route "Quick Book" Buttons Logic
+            const quickBookBtns = document.querySelectorAll('.quick-book-btn');
+            quickBookBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const from = btn.getAttribute('data-from');
+                    const to = btn.getAttribute('data-to');
+
+                    document.getElementById('fromInput').value = from;
+                    document.getElementById('toInput').value = to;
+
+                    document.getElementById('booking').scrollIntoView({ behavior: 'smooth' });
+
+                    setTimeout(() => {
+                        dateInput.focus();
+                        dateInput.showPicker && dateInput.showPicker();
+                    }, 500);
+                });
+            });
+
+            // Form Submission → anzisha booking flow yetu (SafariPlus v2 API)
+            const bookingForm = document.getElementById('bookingForm');
+
+            if (bookingForm) {
+                bookingForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+
+                    const origin = document.getElementById('fromInput').value;
+                    const destination = document.getElementById('toInput').value;
+                    const date = dateInput.value;
+                    const passengers = parseInt(document.getElementById('passengersInput').value, 10) || 1;
+
+                    if (!origin || !destination || !date) {
+                        alert("Tafadhali jaza mkoa unaotoka, unaoenda, na tarehe ya kusafiri.");
+                        return;
+                    }
+                    if (origin === destination) {
+                        alert("Huwezi kuchagua mkoa mmoja kwa kuondoka na kufika.");
+                        return;
+                    }
+
+                    closeMobileMenu();
+                    BookingFlow.start({ origin, destination, date, passengers });
+                });
+            }
+        });
+    </script>
+
+    <!-- Custom booking flow on the SafariPlus v2 REST API -->
+    <script src="booking.js"></script>
+</body>
+</html>
